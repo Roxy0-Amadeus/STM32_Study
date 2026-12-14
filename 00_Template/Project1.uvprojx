@@ -337,7 +337,7 @@
               <MiscControls></MiscControls>
               <Define>USE_STDPERIPH_DRIVER</Define>
               <Undefine></Undefine>
-              <IncludePath>.\Start;.\Start;.\User;.\Library</IncludePath>
+              <IncludePath>.\Start;.\Start;.\User;.\Library;.\Hardware</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
