@@ -7,10 +7,10 @@
 
 
 int main(void)
-{
-	NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
-	
+{	
 	char Serial_Text[100] = {0};
+	
+	NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
 	
 	OLED_Init();
 	LED_Init();
@@ -21,17 +21,17 @@ int main(void)
 	
 	while(1)
 	{
-		if(Serial_GetRXFlag() == 1)
+		while(Serial_Get_RXPacket(Serial_Text, sizeof(Serial_Text)))
 		{
-			Serial_Get_RXPacket(Serial_Text, sizeof(Serial_Text));
-			
 			OLED_ShowString(2, 1, "                ");
 			OLED_ShowString(2, 1, Serial_Text);
 			
 			if(strcmp(Serial_Text, "LED_ON") == 0)
 			{
 				LED_On();
+				
 				Serial_SendString("LED_ON_OK\r\n");
+				
 				OLED_ShowString(3, 1, "                ");
 				OLED_ShowString(3, 1, "LED_ON_OK");
 			}
@@ -39,13 +39,16 @@ int main(void)
 			else if(strcmp(Serial_Text, "LED_OFF") == 0)
 			{
 				LED_Off();
+				
 				Serial_SendString("LED_OFF_OK\r\n");
+				
 				OLED_ShowString(3, 1, "                ");
 				OLED_ShowString(3, 1, "LED_OFF_OK");
 			}
 			else
 			{
 				Serial_SendString("ERROR_COMMAND\r\n");
+				
 				OLED_ShowString(3, 1, "                ");
 				OLED_ShowString(3, 1, "ERROR_COMMAND");
 			}

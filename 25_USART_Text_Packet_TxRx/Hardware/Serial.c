@@ -3,8 +3,18 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-static volatile char Serial_RXPacket[100];
-static volatile uint8_t Serial_RXFlag;
+#define SERIAL_PACKET_SIZE 100U
+#define SERIAL_QUEUE_SIZE 16U
+
+static volatile char Serial_RXPacket[SERIAL_PACKET_SIZE];
+
+static volatile char Serial_CommandQueue
+	[SERIAL_QUEUE_SIZE][SERIAL_PACKET_SIZE];
+
+static volatile uint8_t Serial_QueueHead = 0;
+static volatile uint8_t Serial_QueueTail = 0;
+
+static volatile uint16_t Serial_QueueDropCount = 0;
 
 void Serial_Init(void)
 {
@@ -106,37 +116,84 @@ void Serial_Printf(char *format, ...)
 	Serial_SendString(String);
 }
 
-void Serial_Get_RXPacket(char *Data, uint16_t Length)
+uint8_t Serial_Get_RXPacket(char *Data, uint16_t Length)
 {
-	uint16_t i = 0;
+	uint8_t Tail;
+	uint16_t i;
 	
-	if(Serial_GetRXFlag() == 0 || Data == 0 || Length == 0)
-	{
-		return;
-	}
+	if(Data == 0 || Length == 0)
+		return 0;
+	
+	if(Serial_QueueHead == Serial_QueueTail)
+		return 0;
+	
+	Tail = Serial_QueueTail;
+	
+	i = 0;
 	
 	while(
-		i < Length - 1 &&
-		i < sizeof(Serial_RXPacket) - 1 &&
-		Serial_RXPacket[i] != '\0')
+		i < Length - 1&&
+		i < SERIAL_PACKET_SIZE - 1&&
+		Serial_CommandQueue[Tail][i] != '\0')
 	{
-		Data[i] = Serial_RXPacket[i];
+		Data[i] = Serial_CommandQueue[Tail][i];
 		i++;
 	}
 	
 	Data[i] = '\0';
 	
-	Serial_RXFlag = 0;
-}
-
-uint8_t Serial_GetRXFlag(void)
-{
-	return Serial_RXFlag;
+	Tail++;
+	
+	if(Tail >= SERIAL_QUEUE_SIZE)
+		Tail = 0;
+	
+	Serial_QueueTail = Tail;
+	
+	return 1;
 }
 
 uint8_t Serial_ReceiveByte(void)
 {
 	return (uint8_t)USART_ReceiveData(USART1);
+}
+
+uint16_t Serial_GetQueueDropCount(void)
+{
+	return Serial_QueueDropCount;
+}
+
+static uint8_t Serial_QueuePush(uint8_t Length)
+{
+	uint8_t NextHead;
+	uint8_t i;
+	
+	NextHead = Serial_QueueHead + 1;
+	
+	if(Length == 0 || Length >= SERIAL_PACKET_SIZE)
+		return 0;
+	
+	if(NextHead >= SERIAL_QUEUE_SIZE)
+		NextHead = 0;
+	
+	if(NextHead == Serial_QueueTail)
+	{
+		if(Serial_QueueDropCount < 65535U)
+			Serial_QueueDropCount++;
+		
+		return 0;
+	}
+	
+	for(i = 0; i < Length; i++)
+	{
+		Serial_CommandQueue[Serial_QueueHead][i] = 
+			Serial_RXPacket[i];
+	}
+	
+	Serial_CommandQueue[Serial_QueueHead][Length] = '\0';
+	
+	Serial_QueueHead = NextHead;
+	
+	return 1;
 }
 
 void USART1_IRQHandler(void)
@@ -154,11 +211,7 @@ void USART1_IRQHandler(void)
 				if(RX_Data == '@')
 				{
 					RXCount = 0;
-					
-					if(Serial_RXFlag == 0)
-						RXState = 1;
-					else
-						RXState = 3;
+					RXState = 1;
 				}
 			break;
 			
@@ -182,18 +235,17 @@ void USART1_IRQHandler(void)
 				if(RX_Data == '\n')
 				{
 					Serial_RXPacket[RXCount] = '\0';
-					Serial_RXFlag = 1;
+					
+					(void)Serial_QueuePush(RXCount);
+					
+					RXCount = 0;
 					RXState = 0;
 				}
 				else if(RX_Data == '@')
 				{
 					RXCount = 0;
-					
-					if(Serial_RXFlag == 0)
-						RXState = 1;
-					else
-						RXState = 3;
-					}
+					RXState = 1;
+				}
 				else
 				{
 					RXCount = 0;
@@ -203,7 +255,10 @@ void USART1_IRQHandler(void)
 			
 			case 3:
 				if(RX_Data == '\n')
+				{
+					RXCount = 0;
 					RXState = 0;
+				}
 			break;
 			
 			default:
