@@ -16,3 +16,4 @@ DebugConfig/
 *.dep
 *.bak
 *.sct
+*.hex
